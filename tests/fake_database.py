@@ -416,9 +416,13 @@ def execute(sql: str, params: tuple = ()):
 
     if sql.startswith("DELETE FROM courses"):
         before = len(STATE["courses"])
+        removed_ids = [c["id"] for c in STATE["courses"]
+                       if c["id"] == params[0] and c["institution_id"] == params[1]]
         STATE["courses"] = [c for c in STATE["courses"]
-                            if not (c["id"] == params[0]
-                                    and c["institution_id"] == params[1])]
+                            if c["id"] not in removed_ids]
+        # real DB cascades via FOREIGN KEY ... ON DELETE CASCADE
+        STATE["registrations"] = [r for r in STATE["registrations"]
+                                  if r["course_id"] not in removed_ids]
         return None, before - len(STATE["courses"])
 
     if sql.startswith("INSERT INTO users"):
