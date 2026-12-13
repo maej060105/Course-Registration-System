@@ -229,7 +229,11 @@ def main() -> None:
     print(f"   API base         : http://{settings.app_host}:{settings.app_port}/api")
     print(f"   MySQL            : {settings.db_user}@{settings.db_host}:"
           f"{settings.db_port}/{settings.db_name}")
-    print(f"   Config file      : {settings.env_file_path}")
+    if os.path.isfile(settings.env_file_path):
+        print(f"   Config file      : {settings.env_file_path}")
+    else:
+        print("   Config file      : MISSING! Copy .env.example to .env and"
+              " fill in DB_PASSWORD, or DB login will fail.")
     print("=" * 62)
     try:
         server.serve_forever()
