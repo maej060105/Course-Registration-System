@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard - Course Registration System</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Course Registration System</span>
+    <nav id="main-nav"></nav>
+    <span id="user-chip" class="chip"></span>
+    <button id="logout-btn" class="btn ghost">Logout</button>
+  </header>
+
+  <main class="container">
+    <div id="page-error" class="alert error" hidden></div>
+
+    <!-- ================= overview ================= -->
+    <section id="tab-courses" class="tab-panel" hidden>
+      <h2>Courses</h2>
+      <div class="stats-row" id="stats-row"></div>
+
+      <form id="course-form" class="card form-grid">
+        <h3 id="course-form-title">Add course</h3>
+        <input type="hidden" id="course-id" />
+        <label>Code <input id="course-code" required placeholder="CS101" /></label>
+        <label>Title <input id="course-title" required placeholder="Introduction to Programming" /></label>
+        <label>Department
+          <select id="course-department" required></select>
+        </label>
+        <label>Credit hours <input id="course-credits" type="number" min="1" max="6" value="3" /></label>
+        <label>Capacity <input id="course-capacity" type="number" min="1" max="999" value="30" /></label>
+        <label>Instructor <input id="course-instructor" placeholder="Dr. Ahmed" /></label>
+        <label>Days (comma separated) <input id="course-days" required value="Mon,Wed" /></label>
+        <label>Start time <input id="course-start" type="time" required value="09:00" /></label>
+        <label>End time <input id="course-end" type="time" required value="10:30" /></label>
+        <div class="form-actions">
+          <button type="submit" class="btn">Save course</button>
+          <button type="button" id="course-form-reset" class="btn ghost">Clear</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table id="admin-courses-table">
+          <thead>
+            <tr>
+              <th>Code</th><th>Title</th><th>Department</th><th>Credits</th>
+              <th>Schedule</th><th>Instructor</th><th>Enrolled</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= departments ================= -->
+    <section id="tab-departments" class="tab-panel" hidden>
+      <h2>Departments</h2>
+      <form id="department-form" class="card form-grid compact">
+        <label>Code <input id="department-code" required placeholder="CS" /></label>
+        <label>Name <input id="department-name" required placeholder="Computer Science" /></label>
+        <button type="submit" class="btn">Add department</button>
+      </form>
+      <div class="table-wrap">
+        <table id="departments-table">
+          <thead><tr><th>Code</th><th>Name</th><th>Courses</th><th>Students</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= students ================= -->
+    <section id="tab-students" class="tab-panel" hidden>
+      <h2>Students</h2>
+      <form id="student-form" class="card form-grid compact">
+        <label>Full name <input id="student-name" required /></label>
+        <label>Email <input id="student-email" type="email" required /></label>
+        <label>Department <select id="student-department" required></select></label>
+        <label>Temp password <input id="student-password" type="text" required minlength="8" value="Student@123" /></label>
+        <button type="submit" class="btn">Add student</button>
+      </form>
+      <div class="table-wrap">
+        <table id="students-table">
+          <thead><tr><th>Name</th><th>Email</th><th>Department</th><th>Registrations</th><th>Status</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= reports ================= -->
+    <section id="tab-reports" class="tab-panel" hidden>
+      <h2>Registrations report</h2>
+      <label class="inline-label">Filter by course
+        <select id="report-course-filter"></select>
+      </label>
+      <div class="table-wrap">
+        <table id="report-table">
+          <thead><tr><th>Course</th><th>Student</th><th>Email</th><th>Department</th><th>Registered at</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/components/auth/auth-guard.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

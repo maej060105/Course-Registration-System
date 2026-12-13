@@ -1,0 +1,20 @@
+version: "3.8"
+
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/python:1-3.12-bookworm
+    volumes:
+      - ..:/workspace:cached
+    command: sleep infinity
+    environment:
+      MYSQL_ROOT_PASSWORD: devrootpw
+    depends_on:
+      - db
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: devrootpw
+      MYSQL_DATABASE: course_registration
+    command: --default-authentication-plugin=mysql_native_password
