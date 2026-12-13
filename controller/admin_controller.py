@@ -127,8 +127,8 @@ def delete_department(ctx, department_id: int) -> None:
 _COURSE_SELECT = """
 SELECT c.id, c.code, c.title, c.credit_hours, c.capacity, c.instructor,
        c.meeting_days, c.department_id,
-       TIME_FORMAT(c.start_time, '%H:%i') AS start_time,
-       TIME_FORMAT(c.end_time, '%H:%i')   AS end_time,
+       TIME_FORMAT(c.start_time, '%%H:%%i') AS start_time,
+       TIME_FORMAT(c.end_time, '%%H:%%i')   AS end_time,
        d.code AS department_code,
        (SELECT COUNT(*) FROM registrations r WHERE r.course_id = c.id) AS enrolled
 FROM courses c

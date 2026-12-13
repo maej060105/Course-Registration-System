@@ -148,12 +148,21 @@ Open **http://127.0.0.1:8000** in your browser.
 
 ### Demo logins (from the seed data)
 
-| Institution | Role    | Email           | Password     |
-|-------------|---------|-----------------|--------------|
-| FAST        | admin   | admin@fast.edu  | `Admin@123`  |
-| FAST        | student | ali@fast.edu    | `Student@123`|
-| NUCES       | admin   | admin@nuces.edu | `Admin@123`  |
-| NUCES       | student | sara@nuces.edu  | `Student@123`|
+| Institution | Role    | Email             | Password      |
+|-------------|---------|-------------------|---------------|
+| FAST        | admin   | admin@fast.edu    | `Admin@123`   |
+| FAST        | admin   | dean@fast.edu     | `Admin@123`   |
+| FAST        | student | ali@fast.edu      | `Student@123` |
+| FAST        | student | fatima@fast.edu   | `Student@123` |
+| FAST        | student | usman@fast.edu    | `Student@123` |
+| NUCES       | admin   | admin@nuces.edu   | `Admin@123`   |
+| NUCES       | admin   | dean@nuces.edu    | `Admin@123`   |
+| NUCES       | student | sara@nuces.edu    | `Student@123` |
+| NUCES       | student | hamza@nuces.edu   | `Student@123` |
+| NUCES       | student | ayesha@nuces.edu  | `Student@123` |
+
+Need more accounts? Admins create them at runtime from the admin dashboard
+(Students tab) — no SQL required.
 
 Sign in as the FAST admin and you will only see FAST's courses and students;
 sign in as a NUCES user and you will only see NUCES data — that is the

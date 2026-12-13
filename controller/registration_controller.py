@@ -19,8 +19,8 @@ _MY_REGISTRATIONS = """
 SELECT r.id AS registration_id, r.registered_at,
        c.id AS course_id, c.code, c.title, c.credit_hours,
        c.meeting_days,
-       TIME_FORMAT(c.start_time, '%H:%i') AS start_time,
-       TIME_FORMAT(c.end_time, '%H:%i')   AS end_time,
+       TIME_FORMAT(c.start_time, '%%H:%%i') AS start_time,
+       TIME_FORMAT(c.end_time, '%%H:%%i')   AS end_time,
        d.code AS department_code
 FROM registrations r
 JOIN courses c     ON c.id = r.course_id
@@ -64,8 +64,8 @@ def register(ctx, course_id: int) -> None:
     course = query_one(
         """SELECT c.id, c.code, c.title, c.credit_hours, c.capacity,
                   c.meeting_days,
-                  TIME_FORMAT(c.start_time, '%H:%i') AS start_time,
-                  TIME_FORMAT(c.end_time, '%H:%i')   AS end_time
+                  TIME_FORMAT(c.start_time, '%%H:%%i') AS start_time,
+                  TIME_FORMAT(c.end_time, '%%H:%%i')   AS end_time
            FROM courses c
            WHERE c.id = %s AND c.institution_id = %s AND c.is_active = 1""",
         (course_id, ctx.user["institution_id"]),
