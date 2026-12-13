@@ -1,63 +1,77 @@
--- ============================================================
--- Course Registration System - MySQL schema
--- Executed automatically by database/setup_database.py
--- ============================================================
+-- =====================================================
+-- University Course Registration System - MySQL Schema
+-- Multi-tenant: every table is scoped by tenant_id
+-- =====================================================
 
-CREATE TABLE IF NOT EXISTS tenants (
-    id          INT AUTO_INCREMENT PRIMARY KEY,
-    name        VARCHAR(120) NOT NULL,
-    code        VARCHAR(20)  NOT NULL UNIQUE,
-    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
+CREATE DATABASE IF NOT EXISTS course_registration
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE course_registration;
 
-CREATE TABLE IF NOT EXISTS users (
-    id             INT AUTO_INCREMENT PRIMARY KEY,
-    tenant_id      INT          NOT NULL,
-    full_name      VARCHAR(120) NOT NULL,
-    email          VARCHAR(160) NOT NULL UNIQUE,
-    password_hash  VARCHAR(255) NOT NULL,
-    role           ENUM('student','admin') NOT NULL DEFAULT 'student',
-    student_number VARCHAR(40)  NULL,
-    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_users_tenant
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id)
-) ENGINE=InnoDB;
+-- ---------- Tenants (universities) ----------
+CREATE TABLE tenants (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(120) NOT NULL,
+  code        VARCHAR(20)  NOT NULL UNIQUE,
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
-CREATE TABLE IF NOT EXISTS courses (
-    id          INT AUTO_INCREMENT PRIMARY KEY,
-    tenant_id   INT          NOT NULL,
-    course_code VARCHAR(20)  NOT NULL,
-    title       VARCHAR(160) NOT NULL,
-    description TEXT         NULL,
-    credits     INT          NOT NULL DEFAULT 3,
-    capacity    INT          NOT NULL DEFAULT 30,
-    instructor  VARCHAR(120) NULL,
-    schedule    VARCHAR(120) NULL,
-    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_courses_tenant
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id),
-    CONSTRAINT uq_course_per_tenant
-        UNIQUE (tenant_id, course_code)
-) ENGINE=InnoDB;
+-- ---------- Users (students + admins), tenant scoped ----------
+CREATE TABLE users (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  tenant_id     INT NOT NULL,
+  full_name     VARCHAR(120) NOT NULL,
+  email         VARCHAR(150) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role          ENUM('student','admin') NOT NULL DEFAULT 'student',
+  student_regno VARCHAR(40) NULL,
+  created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_user_tenant_email (tenant_id, email),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
 
-CREATE TABLE IF NOT EXISTS registrations (
-    id             INT AUTO_INCREMENT PRIMARY KEY,
-    tenant_id      INT NOT NULL,
-    user_id        INT NOT NULL,
-    course_id      INT NOT NULL,
-    status         ENUM('registered','dropped') NOT NULL DEFAULT 'registered',
-    registered_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_registrations_tenant
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id),
-    CONSTRAINT fk_registrations_user
-        FOREIGN KEY (user_id) REFERENCES users(id),
-    CONSTRAINT fk_registrations_course
-        FOREIGN KEY (course_id) REFERENCES courses(id),
-    CONSTRAINT uq_registration_per_course
-        UNIQUE (user_id, course_id)
-) ENGINE=InnoDB;
+-- ---------- Courses, tenant scoped ----------
+CREATE TABLE courses (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  tenant_id     INT NOT NULL,
+  course_code   VARCHAR(20) NOT NULL,
+  title         VARCHAR(150) NOT NULL,
+  credit_hours  INT NOT NULL DEFAULT 3,
+  max_seats     INT NOT NULL DEFAULT 50,
+  semester      VARCHAR(30) NOT NULL,
+  created_by    INT NULL,
+  created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_course (tenant_id, course_code),
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
 
-CREATE INDEX idx_users_tenant   ON users (tenant_id);
-CREATE INDEX idx_courses_tenant ON courses (tenant_id);
-CREATE INDEX idx_regs_user      ON registrations (user_id, status);
-CREATE INDEX idx_regs_course    ON registrations (course_id, status);
+-- ---------- Registrations ----------
+CREATE TABLE registrations (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  tenant_id   INT NOT NULL,
+  student_id  INT NOT NULL,
+  course_id   INT NOT NULL,
+  status      ENUM('registered','dropped') NOT NULL DEFAULT 'registered',
+  registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_active_reg (student_id, course_id, status),
+  FOREIGN KEY (tenant_id)  REFERENCES tenants(id),
+  FOREIGN KEY (student_id) REFERENCES users(id),
+  FOREIGN KEY (course_id)  REFERENCES courses(id)
+);
+
+-- ---------- Seed tenants ----------
+INSERT INTO tenants (name, code) VALUES
+  ('University of Engineering', 'UE'),
+  ('National Science College', 'NSC');
+
+-- =====================================================
+-- DATABASE IS LOCKED BY DEFAULT:
+-- 1. Run these GRANTs manually as root (one time, keeps
+--    the DB locked to a dedicated authenticated user).
+-- 2. Credentials live ONLY in the backend .env file.
+-- 3. The connection is unlocked ONLY through backend code
+--    (backend/config/db.py). The frontend never touches
+--    the database directly.
+-- =====================================================
+-- CREATE USER 'course_app_user'@'localhost' IDENTIFIED BY '<from .env>';
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON course_registration.* TO 'course_app_user'@'localhost';
+-- FLUSH PRIVILEGES;

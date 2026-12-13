@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login | Course Registration</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="center">
+  <div class="card">
+    <h2>Login</h2>
+    <form id="loginForm">
+      <label>University</label>
+      <select id="tenant" required><option value="">Loading...</option></select>
+
+      <label>Email</label>
+      <input id="email" type="email" required placeholder="you@university.edu" />
+
+      <label>Password</label>
+      <input id="password" type="password" required />
+
+      <button class="btn" type="submit">Login</button>
+      <p id="loginMsg"></p>
+      <p class="muted">No account? <a href="/register.html">Register as student</a></p>
+    </form>
+  </div>
+  <script src="/js/api.js"></script>
+  <script src="/components/auth/auth.js"></script>
+  <script src="/components/auth/login.js"></script>
+</body>
+</html>

@@ -1,50 +1,132 @@
-"""Course Registration System - Flask backend entrypoint.
-
-Run from the backend directory:
-    pip install -r requirements.txt
-    python app.py
 """
+App entry point - PURE PYTHON backend (no Flask/framework), stdlib http.server only.
+Frontend -> Backend -> Database (frontend never touches DB).
+"""
+import sys, os, json, mimetypes
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, unquote
 
-import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from dotenv import load_dotenv
-from flask import Flask, jsonify
-from flask_cors import CORS
+from config.env import PORT
+from controllers import auth_controller, course_controller, registration_controller, admin_controller
+from middleware.auth_middleware import authorize
 
-from controllers.auth_controller import auth_bp
-from controllers.courses_controller import courses_bp
-from controllers.registrations_controller import registrations_bp
-from controllers.admin_controller import admin_bp
+# ---------------- Route table ----------------
+# (method, path, handler, roles)  - roles=None means public
+ROUTES = [
+    ("GET",  "/api/auth/tenants",                auth_controller.list_tenants,      None),
+    ("POST", "/api/auth/register",               auth_controller.register,          None),
+    ("POST", "/api/auth/login",                  auth_controller.login,             None),
+    ("GET",  "/api/courses",                     course_controller.list_courses,    []),
+    ("GET",  "/api/registrations",               registration_controller.my_registrations, ["student"]),
+    ("POST", "/api/registrations",               registration_controller.register_course,  ["student"]),
+    ("DELETE", "/api/registrations/<reg_id>",    registration_controller.drop_course,      ["student"]),
+    ("GET",  "/api/admin/students",              admin_controller.list_students,    ["admin"]),
+    ("GET",  "/api/admin/registrations",         admin_controller.all_registrations, ["admin"]),
+    ("POST", "/api/admin/courses",               admin_controller.create_course,    ["admin"]),
+    ("DELETE", "/api/admin/courses/<course_id>", admin_controller.delete_course,   ["admin"]),
+]
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
-
-
-def create_app():
-    app = Flask(__name__)
-    CORS(app, supports_credentials=True)
-
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(courses_bp)
-    app.register_blueprint(registrations_bp)
-    app.register_blueprint(admin_bp)
-
-    @app.route("/api/health", methods=["GET"])
-    def health():
-        return jsonify({"status": "ok", "service": "course-registration-api"}), 200
-
-    @app.errorhandler(404)
-    def not_found(_):
-        return jsonify({"message": "Endpoint not found"}), 404
-
-    @app.errorhandler(500)
-    def server_error(_):
-        return jsonify({"message": "Internal server error"}), 500
-
-    return app
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 
 
-app = create_app()
+def match_route(method, path):
+    """Returns (handler, roles, params) or (None, None, None)."""
+    parts = [p for p in path.split("/") if p]
+    for r_method, r_path, handler, roles in ROUTES:
+        if r_method != method:
+            continue
+        r_parts = [p for p in r_path.split("/") if p]
+        if len(r_parts) != len(parts):
+            continue
+        params, ok = {}, True
+        for rp, pp in zip(r_parts, parts):
+            if rp.startswith("<"):
+                key = rp[1:-1]
+                if not pp.isdigit():
+                    ok = False
+                    break
+                params[key] = int(pp)
+            elif rp != pp:
+                ok = False
+                break
+        if ok:
+            return handler, roles, params
+    return None, None, None
+
+
+def dispatch(method, path, auth_header, body):
+    """Shared API dispatcher (used by app.py and wsgi.py).
+    Returns (payload_dict, http_status)."""
+    handler, roles, params = match_route(method, path)
+    if handler is None:
+        return {"error": "Not found"}, 404
+    user, error = authorize(auth_header, roles)
+    if error:
+        return {"error": error}, 401 if "login" in error else 403
+    return handler(user, body, params)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _json(self, payload, status=200):
+        body = json.dumps(payload, default=str).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self._json({}, 204)
+
+    # ---------------- API ----------------
+    def _handle_api(self, method):
+        path = urlparse(self.path).path
+        body = {}
+        if method == "POST":
+            length = int(self.headers.get("Content-Length", 0) or 0)
+            if length:
+                try:
+                    body = json.loads(self.rfile.read(length).decode())
+                except Exception:
+                    return self._json({"error": "Invalid JSON body"}, 400)
+        data, status = dispatch(method, path, self.headers.get("Authorization"), body)
+        self._json(data, status)
+
+    def do_GET(self):
+        if urlparse(self.path).path.startswith("/api"):
+            return self._handle_api("GET")
+        self._serve_static()
+
+    def do_POST(self):
+        self._handle_api("POST")
+
+    def do_DELETE(self):
+        self._handle_api("DELETE")
+
+    # ---------------- Static frontend ----------------
+    def _serve_static(self):
+        path = unquote(urlparse(self.path).path).lstrip("/") or "index.html"
+        file_path = os.path.normpath(os.path.join(FRONTEND_DIR, path))
+        if not file_path.startswith(FRONTEND_DIR) or not os.path.isfile(file_path):
+            file_path = os.path.join(FRONTEND_DIR, "index.html")  # SPA fallback
+        mime = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+        with open(file_path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        print("[http]", fmt % args)
+
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=int(os.getenv("FLASK_PORT", "5000")), debug=True)
+    print(f"Course Registration backend running at http://127.0.0.1:{PORT}")
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
