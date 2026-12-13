@@ -1,0 +1,11 @@
+{
+  "name": "Course Registration System",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "appPort": [5000],
+  "forwardPorts": [5000],
+  "portsAttributes": {
+    "5000": { "label": "Course Registration App" }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh"
+}
