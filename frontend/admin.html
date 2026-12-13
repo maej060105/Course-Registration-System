@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard | Course Registration</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <span id="welcome"></span>
+    <button class="btn small" onclick="logout()">Logout</button>
+  </nav>
+
+  <main class="container">
+    <section>
+      <h2>Create Course</h2>
+      <form id="courseForm" class="inline-form">
+        <input id="c_code" placeholder="Course Code (e.g. CS101)" required />
+        <input id="c_title" placeholder="Title" required />
+        <input id="c_credits" type="number" min="1" max="6" value="3" />
+        <input id="c_seats" type="number" min="1" value="50" />
+        <input id="c_semester" placeholder="Semester (e.g. Fall 2026)" required />
+        <button class="btn" type="submit">Add Course</button>
+        <p id="courseMsg"></p>
+      </form>
+      <table id="adminCourseTable">
+        <thead><tr><th>Code</th><th>Title</th><th>Credits</th><th>Seats</th><th>Semester</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Students</h2>
+      <table id="studentTable">
+        <thead><tr><th>Name</th><th>Email</th><th>Reg No</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>All Registrations</h2>
+      <table id="allRegTable">
+        <thead><tr><th>Student</th><th>Course</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/components/auth/auth.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

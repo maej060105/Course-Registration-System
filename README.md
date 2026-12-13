@@ -1,133 +1,106 @@
-# Course Registration System (University)
+# University Course Registration System
 
-A multi-tenant university course registration system with separate student and
-administrator logins, built with **Python (Flask)**, **ReactJS** and **MySQL**.
+A multi-tenant (multi-university) course registration platform.
+**Backend:** pure Python (stdlib `http.server`, no Flask/framework) · **Frontend:** vanilla JavaScript · **Database:** MySQL
 
-The browser never talks to the database. Every request follows the flow:
-
-```
-Browser (ReactJS)  >>  Backend API (Flask controllers)  >>  MySQL
-```
-
-## Features
-
-- **Login system for both end-users and admins** - JWT authentication, hashed
-  passwords (werkzeug PBKDF2), role-based access control.
-- **Students**: browse/search the course catalog, register for courses,
-  drop courses, see live seat counts and their credit total.
-- **Admins**: tenant-scoped dashboard with statistics, add/edit/delete courses,
-  view class rosters, list users.
-- **Multi-tenancy**: each school/department is a tenant. Users, courses and
-  registrations all carry a `tenant_id`, and every API query is scoped by the
-  tenant embedded in the JWT - tenants can never see each other's data.
-- **Locked database, unlocked through code**: `database/setup_database.py`
-  provisions the database and creates a least-privilege MySQL user
-  (`SELECT, INSERT, UPDATE, DELETE` only on the app schema). The running app
-  only ever authenticates with that user; no root credentials reach the code.
-- **No AI integration** - plain CRUD + business rules.
-- **All credentials in `.env`** - no hard-coded secrets, no global variables.
-
-## Project hierarchy
+## Architecture
 
 ```
-Course-Registration-System/
-├── backend/                  # Python (Flask) backend - the only DB consumer
-│   ├── app.py                # Entrypoint: app factory + blueprint registration
-│   ├── requirements.txt
-│   ├── config/
-│   │   └── db.py             # Authenticated MySQL connection (reads .env)
-│   ├── controllers/          # All request handling lives here
-│   │   ├── auth_controller.py
-│   │   ├── courses_controller.py
-│   │   ├── registrations_controller.py
-│   │   └── admin_controller.py
-│   └── middleware/
-│       └── auth_middleware.py  # JWT token_required / admin_required guards
-├── frontend/                 # ReactJS frontend - talks only to the API
-│   ├── package.json
-│   └── src/
-│       ├── api/client.js     # Single HTTP client for the Flask API
-│       ├── components/
-│       │   ├── auth/         # AuthContext, LoginForm, RegisterForm, ProtectedRoute
-│       │   ├── student/      # StudentDashboard
-│       │   ├── admin/        # AdminDashboard
-│       │   └── common/       # Navbar
-│       └── App.js
+Browser (vanilla JS)  -->  Backend API (Python controllers)  -->  MySQL
+```
+
+The frontend NEVER connects to the database directly. All data access goes
+through the backend controllers, and the only place a MySQL connection is
+created is `backend/config/db.py`, using credentials loaded from `.env`.
+
+```
+course-registration/
+├── backend/
+│   ├── app.py                  # stdlib HTTP server + route table
+│   ├── wsgi.py                 # PythonAnywhere WSGI adapter (same controllers)
+│   ├── config/env.py           # .env loader
+│   ├── config/db.py            # the ONLY MySQL connection point (locked DB)
+│   ├── controllers/            # auth, courses, registrations, admin
+│   ├── middleware/auth_middleware.py
+│   ├── utils/security.py       # PBKDF2 hashing + HMAC-signed tokens
+│   └── requirements.txt
+├── frontend/
+│   ├── index.html, login.html, register.html, student.html, admin.html
+│   ├── components/auth/        # auth.js, login.js, register.js
+│   ├── js/                     # api.js, student.js, admin.js
+│   └── css/style.css
 ├── database/
-│   ├── schema.sql            # Tables: tenants, users, courses, registrations
-│   ├── seed.sql              # Sample tenants + courses
-│   └── setup_database.py     # Provisions DB + least-privilege user (from .env)
+│   ├── schema.sql              # tables, FKs, constraints, tenant seeds
+│   └── seed_admin.py           # creates the admin account
 ├── docs/
-│   ├── PROJECT_DOCUMENTATION.md
-│   └── PRESENTATION_OUTLINE.md
-├── .env.example              # Template - copy to .env and fill in
+│   ├── DOCUMENTATION.md
+│   └── PRESENTATION.md
+├── .env.example
 └── README.md
 ```
 
-## Tech stack
+## Requirements
 
-| Layer     | Technology                                      |
-|-----------|--------------------------------------------------|
-| Frontend  | ReactJS 18 (react-scripts, react-router-dom)     |
-| Backend   | Python 3 / Flask (controllers + JWT middleware)  |
-| Database  | MySQL 8 (mysql-connector-python)                 |
-| Auth      | JWT (PyJWT) + werkzeug password hashing          |
+- Python 3.9+
+- MySQL 5.7+ / 8.0+
 
-## Running locally
+## Setup (local)
 
-### 1. Prerequisites
+1. **Import the schema**
+   ```bash
+   mysql -u root -p < database/schema.sql
+   ```
+   Then run the `GRANT` block at the bottom of `database/schema.sql` (as root)
+   to create the locked application user.
 
-- Python 3.10+
-- Node.js 16+
-- MySQL 8 running on `localhost:3306`
+2. **Create `.env`** (copy from `.env.example`)
+   ```bash
+   cp .env.example .env
+   ```
+   Set `DB_PASSWORD` to the app user's password and `JWT_SECRET` to a long
+   random string (`python -c "import secrets; print(secrets.token_hex(32))"`).
 
-### 2. Configure environment
+3. **Install dependencies, seed the admin, run**
+   ```bash
+   pip install -r backend/requirements.txt
+   cd database && python seed_admin.py && cd ..
+   cd backend && python app.py
+   ```
+
+4. Open **http://127.0.0.1:5000**
+   Demo admin: `admin@ue.edu` / `Admin@123` (change it in `database/seed_admin.py` before seeding).
+
+## Deploy on PythonAnywhere (free)
+
+Full step-by-step guide: [docs/DEPLOY_PYTHONANYWHERE.md](docs/DEPLOY_PYTHONANYWHERE.md).
+Short version: push to GitHub, clone on PythonAnywhere, create the MySQL DB,
+create `.env`, run `seed_admin.py`, and point the web app's WSGI file at
+`backend/wsgi.py`.
+
+## Security model
+
+- **Locked database:** MySQL runs with a dedicated least-privilege user
+  (`SELECT, INSERT, UPDATE, DELETE` only). Credentials exist only in `.env`
+  (git-ignored) and the connection is unlocked exclusively through code.
+- **Passwords:** PBKDF2-SHA256, 100,000 iterations, per-user random salt.
+- **Sessions:** HMAC-SHA256 signed tokens, 12-hour expiry, role claims.
+- **Multi-tenancy:** every table is scoped by `tenant_id`; all queries filter
+  by the tenant embedded in the session token, so university data never crosses.
+- **Roles:** student and admin; role middleware protects `/api/admin/*`.
+
+## Adding group members as collaborators
+
+1. Push this repository to your GitHub account (see below).
+2. On GitHub: **Settings → Collaborators → Add people** → enter their username.
+3. They accept the invite from their email/notifications.
 
 ```bash
-cp .env.example .env
+git init
+git add .
+git commit -m "University Course Registration System"
+git branch -M main
+git remote add origin https://github.com/<USERNAME>/course-registration.git
+git push -u origin main
 ```
 
-Edit `.env` and set your local MySQL root password plus a strong
-`JWT_SECRET` and `DB_PASSWORD`. `.env` is git-ignored - never commit it.
-The frontend has its own optional `frontend/.env` (copy from
-`frontend/.env.example`) which only contains the API URL.
-
-### 3. Provision the database
-
-```bash
-pip install -r backend/requirements.txt
-python database/setup_database.py
-```
-
-This creates the `course_registration` database, the least-privilege
-application user, the tables, sample data, and one admin account:
-
-- email: `admin@eng.edu` (School of Engineering tenant)
-- password: `Admin@123` - change this immediately in production use;
-  it can be overridden via `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in `.env`
-  before running the setup script.
-
-### 4. Start the backend (terminal 1)
-
-```bash
-cd backend
-python app.py            # http://127.0.0.1:5000
-```
-
-### 5. Start the frontend (terminal 2)
-
-```bash
-cd frontend
-npm install
-npm start                # http://localhost:3000
-```
-
-Then open http://localhost:3000, register a student account (or sign in as the
-admin) and use the system.
-
-## Documentation
-
-- [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md) -
-  architecture, database design, API reference, security model.
-- [docs/PRESENTATION_OUTLINE.md](docs/PRESENTATION_OUTLINE.md) -
-  slide-by-slide presentation outline for the project demo.
+**Never commit `.env`** — it is already in `.gitignore`.

@@ -1,95 +1,61 @@
-"""Admin controller - tenant-scoped statistics and user management."""
-
-from flask import Blueprint, request, jsonify
-from mysql.connector import Error
-
-from config.db import get_db_connection
-from middleware.auth_middleware import admin_required
-
-admin_bp = Blueprint("admin", __name__)
+"""Admin controller: manage courses and view students/registrations (tenant-scoped).
+Handler signature: (user, body, params) -> (payload, status)."""
+from config import db
 
 
-@admin_bp.route("/api/admin/stats", methods=["GET"])
-@admin_required
-def stats():
-    tenant_id = request.user["tenant_id"]
-    try:
-        with get_db_connection() as conn:
-            with conn.cursor(dictionary=True) as cur:
-                cur.execute(
-                    "SELECT COUNT(*) AS students FROM users "
-                    "WHERE tenant_id = %s AND role = 'student'",
-                    (tenant_id,),
-                )
-                students = cur.fetchone()["students"]
-                cur.execute(
-                    "SELECT COUNT(*) AS courses FROM courses WHERE tenant_id = %s",
-                    (tenant_id,),
-                )
-                courses = cur.fetchone()["courses"]
-                cur.execute(
-                    "SELECT COUNT(*) AS registrations FROM registrations r "
-                    "JOIN courses c ON c.id = r.course_id "
-                    "WHERE c.tenant_id = %s AND r.status = 'registered'",
-                    (tenant_id,),
-                )
-                registrations = cur.fetchone()["registrations"]
-                cur.execute(
-                    "SELECT c.course_code, c.title, COUNT(r.id) AS enrolled "
-                    "FROM courses c LEFT JOIN registrations r "
-                    "  ON r.course_id = c.id AND r.status = 'registered' "
-                    "WHERE c.tenant_id = %s "
-                    "GROUP BY c.id, c.course_code, c.title ORDER BY enrolled DESC LIMIT 5",
-                    (tenant_id,),
-                )
-                top_courses = cur.fetchall()
-        return jsonify(
-            {
-                "students": students,
-                "courses": courses,
-                "registrations": registrations,
-                "top_courses": top_courses,
-            }
-        ), 200
-    except (Error, RuntimeError):
-        return jsonify({"message": "Database error while loading statistics"}), 500
+def list_students(user, body, params):
+    tid = user["tenant_id"]
+    rows = db.query(
+        "SELECT id, full_name, email, student_regno, created_at FROM users "
+        "WHERE tenant_id=%s AND role='student' ORDER BY full_name", (tid,))
+    return rows, 200
 
 
-@admin_bp.route("/api/admin/users", methods=["GET"])
-@admin_required
-def list_users():
-    tenant_id = request.user["tenant_id"]
-    try:
-        with get_db_connection() as conn:
-            with conn.cursor(dictionary=True) as cur:
-                cur.execute(
-                    "SELECT u.id, u.full_name, u.email, u.role, u.student_number, u.created_at, "
-                    "(SELECT COUNT(*) FROM registrations r "
-                    " WHERE r.user_id = u.id AND r.status = 'registered') AS active_registrations "
-                    "FROM users u WHERE u.tenant_id = %s ORDER BY u.role, u.full_name",
-                    (tenant_id,),
-                )
-                users = cur.fetchall()
-        return jsonify({"users": users}), 200
-    except (Error, RuntimeError):
-        return jsonify({"message": "Database error while loading users"}), 500
+def all_registrations(user, body, params):
+    tid = user["tenant_id"]
+    rows = db.query(
+        "SELECT r.id, r.status, r.registered_at, u.full_name, u.email, "
+        "c.course_code, c.title FROM registrations r "
+        "JOIN users u ON u.id=r.student_id JOIN courses c ON c.id=r.course_id "
+        "WHERE r.tenant_id=%s ORDER BY r.registered_at DESC", (tid,))
+    return rows, 200
 
 
-@admin_bp.route("/api/courses/<int:course_id>/roster", methods=["GET"])
-@admin_required
-def course_roster(course_id):
-    tenant_id = request.user["tenant_id"]
-    try:
-        with get_db_connection() as conn:
-            with conn.cursor(dictionary=True) as cur:
-                cur.execute(
-                    "SELECT u.full_name, u.email, u.student_number, r.registered_at "
-                    "FROM registrations r JOIN users u ON u.id = r.user_id "
-                    "WHERE r.course_id = %s AND r.tenant_id = %s AND r.status = 'registered' "
-                    "ORDER BY u.full_name",
-                    (course_id, tenant_id),
-                )
-                roster = cur.fetchall()
-        return jsonify({"roster": roster}), 200
-    except (Error, RuntimeError):
-        return jsonify({"message": "Database error while loading the roster"}), 500
+def create_course(user, body, params):
+    tid, admin_id = user["tenant_id"], user["user_id"]
+    required = ["course_code", "title", "semester"]
+    if any(not body.get(k) for k in required):
+        return {"error": "course_code, title, semester are required"}, 400
+
+    exists = db.query(
+        "SELECT id FROM courses WHERE tenant_id=%s AND course_code=%s",
+        (tid, body["course_code"]), one=True)
+    if exists:
+        return {"error": "Course code already exists"}, 409
+
+    new_id, _ = db.execute(
+        "INSERT INTO courses (tenant_id, course_code, title, credit_hours, max_seats, "
+        "semester, created_by) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+        (tid, body["course_code"].upper(), body["title"],
+         int(body.get("credit_hours", 3)), int(body.get("max_seats", 50)),
+         body["semester"], admin_id))
+    return {"message": "Course created", "course_id": new_id}, 201
+
+
+def delete_course(user, body, params):
+    tid = user["tenant_id"]
+    course = db.query(
+        "SELECT id FROM courses WHERE id=%s AND tenant_id=%s",
+        (params["course_id"], tid), one=True)
+    if not course:
+        return {"error": "Course not found"}, 404
+
+    active = db.query(
+        "SELECT COUNT(*) AS n FROM registrations "
+        "WHERE course_id=%s AND status='registered'", (course["id"],), one=True)
+    if active["n"]:
+        return {"error": "Cannot delete: students are still registered in this course"}, 409
+
+    db.execute("DELETE FROM registrations WHERE course_id=%s", (course["id"],))
+    db.execute("DELETE FROM courses WHERE id=%s", (course["id"],))
+    return {"message": "Course deleted"}, 200
