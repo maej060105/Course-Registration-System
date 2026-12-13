@@ -38,11 +38,11 @@ def conflict(message: str) -> AppError:
 
 
 def json_payload(handler) -> dict:
-    """Read and parse a JSON request body. Empty body -> {}."""
-    length = int(handler.headers.get("Content-Length") or 0)
-    if length <= 0:
-        return {}
-    raw = handler.rfile.read(length)
+    """Parse the JSON request body (pre-drained by the dispatcher)."""
+    raw = getattr(handler, "_request_body", None)
+    if raw is None:
+        length = int(handler.headers.get("Content-Length") or 0)
+        raw = handler.rfile.read(length) if length > 0 else b""
     if not raw:
         return {}
     try:

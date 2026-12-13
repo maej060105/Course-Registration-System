@@ -269,6 +269,24 @@ def main() -> int:
     r2 = conn.getresponse(); r2.read()
     check("6.4 path traversal blocked (raw + encoded)",
           r1.status in (403, 404) and r2.status in (404, 403))
+
+    print("== 7. keep-alive regression (logout body drain) ==")
+    ka = Client()
+    ka.post("/api/auth/login", {"institution_code": "FAST",
+                                "email": "ali@fast.edu",
+                                "password": "Student@123"})
+    cookie = ka.jar
+    token = [c for c in cookie if c.name == "session_token"][0].value
+    conn = http.client.HTTPConnection("127.0.0.1", TEST_PORT, timeout=10)
+    headers = {"Content-Type": "application/json",
+               "Cookie": f"session_token={token}"}
+    conn.request("POST", "/api/auth/logout", body="{}", headers=headers)
+    r1 = conn.getresponse(); r1.read()
+    conn.request("GET", "/index.html", headers={"Cookie": f"session_token={token}"})
+    r2 = conn.getresponse(); page = r2.read()
+    check("7.1 GET after logout POST on same connection is not 501",
+          r2.status == 200 and b"login-form" in page)
+    conn.close()
     print("  INFO  6.5 .env not on GitHub - verified separately via gh api")
 
     print(f"\nRESULT: {len(PASS)} passed, {len(FAIL)} failed"

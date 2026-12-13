@@ -154,6 +154,15 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ routing
     def _dispatch(self, method: str) -> None:
+        # Always drain the request body up front: with HTTP/1.1
+        # keep-alive, an unread body would leak into the next request
+        # on the same connection and corrupt its request line
+        # (e.g. a logout POST followed by "{}GET /index.html").
+        self._request_body = b""
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 0:
+            self._request_body = self.rfile.read(length)
+
         parsed = urlparse(self.path)
         path = parsed.path
         query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
