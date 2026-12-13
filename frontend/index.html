@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in - Course Registration System</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <h1>Course Registration System</h1>
+    <p class="muted">Sign in to register for courses</p>
+
+    <div id="login-error" class="alert error" hidden></div>
+
+    <form id="login-form" autocomplete="off">
+      <label for="institution">Institution</label>
+      <select id="institution" required></select>
+
+      <label for="email">Email</label>
+      <input id="email" type="email" placeholder="you@university.edu" required />
+
+      <label for="password">Password</label>
+      <input id="password" type="password" placeholder="Your password" required />
+
+      <button id="login-submit" type="submit">Sign in</button>
+    </form>
+
+    <div class="hint">
+      <strong>Demo accounts</strong><br />
+      Admin: admin@fast.edu / Admin@123 (institution FAST)<br />
+      Student: ali@fast.edu / Student@123 (institution FAST)
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/components/auth/login-form.js"></script>
+</body>
+</html>

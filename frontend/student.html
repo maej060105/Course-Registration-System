@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Dashboard - Course Registration System</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Course Registration System</span>
+    <nav id="main-nav"></nav>
+    <span id="user-chip" class="chip"></span>
+    <button id="logout-btn" class="btn ghost">Logout</button>
+  </header>
+
+  <main class="container">
+    <div id="page-error" class="alert error" hidden></div>
+
+    <section id="tab-courses" class="tab-panel">
+      <h2>Available Courses</h2>
+      <div class="meta-bar">
+        <span id="credit-summary" class="chip"></span>
+      </div>
+      <div class="table-wrap">
+        <table id="courses-table">
+          <thead>
+            <tr>
+              <th>Code</th><th>Title</th><th>Department</th><th>Credits</th>
+              <th>Schedule</th><th>Instructor</th><th>Seats</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-registrations" class="tab-panel" hidden>
+      <h2>My Registrations</h2>
+      <div class="table-wrap">
+        <table id="registrations-table">
+          <thead>
+            <tr>
+              <th>Code</th><th>Title</th><th>Department</th><th>Credits</th>
+              <th>Schedule</th><th>Registered at</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/components/auth/auth-guard.js"></script>
+  <script src="/js/student.js"></script>
+</body>
+</html>

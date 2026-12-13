@@ -1,133 +1,200 @@
-# Course Registration System (University)
+# Course Registration System
 
-A multi-tenant university course registration system with separate student and
-administrator logins, built with **Python (Flask)**, **ReactJS** and **MySQL**.
-
-The browser never talks to the database. Every request follows the flow:
+A multi-tenant **course registration system** built with **vanilla Python**
+(standard library only, no Flask/Django) on the backend, **vanilla JavaScript /
+HTML / CSS** on the frontend, and **MySQL** as the database.
 
 ```
-Browser (ReactJS)  >>  Backend API (Flask controllers)  >>  MySQL
+Browser (frontend/ — vanilla JS, never touches MySQL)
+        |  HTTP + JSON  (/api/...)
+        v
+Python controller backend  (controller/)
+        |  SQL (credentials only from .env)
+        v
+MySQL  (dedicated, locked application user)
 ```
 
 ## Features
 
-- **Login system for both end-users and admins** - JWT authentication, hashed
-  passwords (werkzeug PBKDF2), role-based access control.
-- **Students**: browse/search the course catalog, register for courses,
-  drop courses, see live seat counts and their credit total.
-- **Admins**: tenant-scoped dashboard with statistics, add/edit/delete courses,
-  view class rosters, list users.
-- **Multi-tenancy**: each school/department is a tenant. Users, courses and
-  registrations all carry a `tenant_id`, and every API query is scoped by the
-  tenant embedded in the JWT - tenants can never see each other's data.
-- **Locked database, unlocked through code**: `database/setup_database.py`
-  provisions the database and creates a least-privilege MySQL user
-  (`SELECT, INSERT, UPDATE, DELETE` only on the app schema). The running app
-  only ever authenticates with that user; no root credentials reach the code.
-- **No AI integration** - plain CRUD + business rules.
-- **All credentials in `.env`** - no hard-coded secrets, no global variables.
+- **Login system for both end users (students) and admins** — one login page,
+  server-side roles, PBKDF2-hashed passwords, HttpOnly session cookies.
+- **Two-level multi-tenancy** — institutions are tenants; each tenant has its
+  own departments, courses, students, and registrations. Every query is scoped
+  by the tenant of the logged-in user, so tenants cannot see each other's data.
+- **Student portal** — browse the course catalog, register and drop courses.
+  Business rules enforced: seat capacity, timetable clash detection, maximum
+  credit hours per term, no duplicate registrations.
+- **Admin portal** — dashboard stats, manage departments, courses (full CRUD),
+  students, and a registrations report with a course filter.
+- **Locked database** — `database/00_setup.sql` creates a dedicated MySQL user
+  with SELECT/INSERT/UPDATE/DELETE on a single schema only. The app
+  authenticates as that user purely through code, reading credentials from
+  `.env` — no credential is ever in the source code.
 
-## Project hierarchy
+## Project structure (required hierarchy)
 
 ```
-Course-Registration-System/
-├── backend/                  # Python (Flask) backend - the only DB consumer
-│   ├── app.py                # Entrypoint: app factory + blueprint registration
-│   ├── requirements.txt
-│   ├── config/
-│   │   └── db.py             # Authenticated MySQL connection (reads .env)
-│   ├── controllers/          # All request handling lives here
-│   │   ├── auth_controller.py
-│   │   ├── courses_controller.py
-│   │   ├── registrations_controller.py
-│   │   └── admin_controller.py
-│   └── middleware/
-│       └── auth_middleware.py  # JWT token_required / admin_required guards
-├── frontend/                 # ReactJS frontend - talks only to the API
-│   ├── package.json
-│   └── src/
-│       ├── api/client.js     # Single HTTP client for the Flask API
-│       ├── components/
-│       │   ├── auth/         # AuthContext, LoginForm, RegisterForm, ProtectedRoute
-│       │   ├── student/      # StudentDashboard
-│       │   ├── admin/        # AdminDashboard
-│       │   └── common/       # Navbar
-│       └── App.js
-├── database/
-│   ├── schema.sql            # Tables: tenants, users, courses, registrations
-│   ├── seed.sql              # Sample tenants + courses
-│   └── setup_database.py     # Provisions DB + least-privilege user (from .env)
-├── docs/
-│   ├── PROJECT_DOCUMENTATION.md
-│   └── PRESENTATION_OUTLINE.md
-├── .env.example              # Template - copy to .env and fill in
-└── README.md
+course-registration-system/
+├── .devcontainer/              # GitHub Codespaces / Docker setup
+│   ├── devcontainer.json
+│   ├── docker-compose.yml      # app container + private MySQL 8 container
+│   └── setup.sh                # first-run bootstrap (deps, .env, DB init)
+├── scripts/
+│   └── init_db.py              # applies the SQL files without mysql CLI
+├── run.py                      # single entry point: python run.py
+├── requirements.txt            # only pymysql (MySQL driver)
+├── .env.example                # template - copy to .env and fill in
+├── controller/                 # BACKEND (all Python, vanilla stdlib)
+│   ├── app.py                  # HTTP server + API router + static files
+│   ├── config.py               # settings loaded from .env
+│   ├── env_loader.py           # vanilla .env parser
+│   ├── database.py             # the ONLY module that talks to MySQL
+│   ├── security.py             # PBKDF2 password hashing, tokens
+│   ├── session_manager.py      # server-side sessions in MySQL
+│   ├── http_utils.py           # JSON responses, errors, cookies
+│   ├── auth_controller.py      # login / logout / me
+│   ├── course_controller.py    # course catalog
+│   ├── registration_controller.py  # student register / drop
+│   └── admin_controller.py     # admin management endpoints
+├── frontend/                   # FRONTEND (vanilla JS/HTML/CSS)
+│   ├── index.html              # login page
+│   ├── student.html            # student dashboard
+│   ├── admin.html              # admin dashboard
+│   ├── css/style.css
+│   ├── js/                     # api.js, student.js, admin.js
+│   └── components/auth/        # authentication lives here
+│       ├── login-form.js       # login component
+│       └── auth-guard.js       # page protection + logout
+├── tests/
+│   ├── smoke_test.py           # 50-check end-to-end suite (no MySQL needed)
+│   └── fake_database.py        # in-memory DB stand-in used by the tests
+├── database/                   # SQL run once, in this order
+│   ├── 00_setup.sql            # creates DB + LOCKED application user
+│   ├── 01_schema.sql           # tables
+│   └── 02_seed.sql             # demo tenants / users / courses
+└── docs/
+    ├── DOCUMENTATION.md        # full project documentation
+    └── PRESENTATION.md         # slide-by-slide presentation script
 ```
 
-## Tech stack
+## Run it — Option A: GitHub Codespaces (nothing to install on your PC)
 
-| Layer     | Technology                                      |
-|-----------|--------------------------------------------------|
-| Frontend  | ReactJS 18 (react-scripts, react-router-dom)     |
-| Backend   | Python 3 / Flask (controllers + JWT middleware)  |
-| Database  | MySQL 8 (mysql-connector-python)                 |
-| Auth      | JWT (PyJWT) + werkzeug password hashing          |
+Because the backend needs Python **and** MySQL, plain GitHub Pages cannot
+host it (Pages serves static files only, and the frontend must never touch
+the database directly). GitHub Codespaces runs the whole stack in your
+browser instead:
 
-## Running locally
+1. Open the repository on GitHub → click **Code → Codespaces →
+   Create codespace on main**.
+2. The first launch runs `.devcontainer/setup.sh` automatically:
+   it installs `pymysql`, writes a `.env` pointed at the containerized
+   MySQL, and creates the schema + locked DB user + demo data
+   (`scripts/init_db.py`).
+3. Start the app:
 
-### 1. Prerequisites
+   ```bash
+   python run.py
+   ```
 
-- Python 3.10+
-- Node.js 16+
-- MySQL 8 running on `localhost:3306`
+4. A popup offers to open the forwarded port **8000** in a browser tab —
+   that is the full application (login page first). The MySQL container
+   is private to your codespace and the dev-only root password lives in
+   `.devcontainer/docker-compose.yml`; the application still connects
+   through the **locked** `course_app` user via `.env`.
 
-### 2. Configure environment
+> The codespace's `.env` is created locally inside the codespace and is
+> never committed. Stopping/deleting the codespace deletes its database —
+> recreate it any time by re-running `.devcontainer/setup.sh`.
+
+## Run it — Option B: locally
+
+### 1. Requirements
+
+- Python 3.10+ (`python3 --version`)
+- MySQL 8+ or MariaDB 10.5+
+
+### 2. Install the only dependency
+
+```bash
+pip install -r requirements.txt        # pymysql
+```
+
+### 3. Create the database and the locked application user
+
+```bash
+mysql -u root -p < database/00_setup.sql
+mysql -u root -p < database/01_schema.sql
+mysql -u root -p < database/02_seed.sql
+```
+
+### 4. Configure `.env` (never committed)
 
 ```bash
 cp .env.example .env
+# then edit .env: set DB_PASSWORD to the password from 00_setup.sql
 ```
 
-Edit `.env` and set your local MySQL root password plus a strong
-`JWT_SECRET` and `DB_PASSWORD`. `.env` is git-ignored - never commit it.
-The frontend has its own optional `frontend/.env` (copy from
-`frontend/.env.example`) which only contains the API URL.
+All credentials (DB host/port/name/user/password, app host/port) live only in
+`.env`. The backend reads them at startup through `controller/config.py` —
+there are no global variables and no hardcoded credentials.
 
-### 3. Provision the database
+### 5. Start the server
 
 ```bash
-pip install -r backend/requirements.txt
-python database/setup_database.py
+python run.py
 ```
 
-This creates the `course_registration` database, the least-privilege
-application user, the tables, sample data, and one admin account:
+Open **http://127.0.0.1:8000** in your browser.
 
-- email: `admin@eng.edu` (School of Engineering tenant)
-- password: `Admin@123` - change this immediately in production use;
-  it can be overridden via `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in `.env`
-  before running the setup script.
+### Demo logins (from the seed data)
 
-### 4. Start the backend (terminal 1)
+| Institution | Role    | Email           | Password     |
+|-------------|---------|-----------------|--------------|
+| FAST        | admin   | admin@fast.edu  | `Admin@123`  |
+| FAST        | student | ali@fast.edu    | `Student@123`|
+| NUCES       | admin   | admin@nuces.edu | `Admin@123`  |
+| NUCES       | student | sara@nuces.edu  | `Student@123`|
+
+Sign in as the FAST admin and you will only see FAST's courses and students;
+sign in as a NUCES user and you will only see NUCES data — that is the
+multi-tenancy isolation in action.
+
+## API overview
+
+Full reference with request/response examples: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
+
+| Method | Path                      | Who        | Purpose                        |
+|--------|---------------------------|------------|--------------------------------|
+| GET    | /api/institutions         | public     | tenant list for the login page |
+| POST   | /api/auth/login           | public     | login (students + admins)      |
+| POST   | /api/auth/logout          | logged in  | destroy session                |
+| GET    | /api/auth/me              | logged in  | current user + role            |
+| GET    | /api/courses              | logged in  | course catalog (own tenant)    |
+| GET    | /api/registrations        | student    | my registrations               |
+| POST   | /api/registrations/{id}   | student    | register for a course          |
+| DELETE | /api/registrations/{id}   | student    | drop a course                  |
+| GET/POST/PUT/DELETE | /api/admin/... | admin    | departments, courses, students, reports |
+
+## Tests
+
+An end-to-end test suite runs the real server, router, sessions, and every
+controller against an in-memory database stand-in (usable without MySQL,
+e.g. in CI):
 
 ```bash
-cd backend
-python app.py            # http://127.0.0.1:5000
+python tests/smoke_test.py     # 50 checks: auth, roles, tenancy, rules, admin
 ```
 
-### 5. Start the frontend (terminal 2)
+For a live test against real MySQL, follow the walkthrough in
+[docs/DOCUMENTATION.md §9](docs/DOCUMENTATION.md).
 
-```bash
-cd frontend
-npm install
-npm start                # http://localhost:3000
-```
+## Documentation & presentation
 
-Then open http://localhost:3000, register a student account (or sign in as the
-admin) and use the system.
+- [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md) — architecture, ERD, API
+  reference, security design, setup guide.
+- [docs/PRESENTATION.md](docs/PRESENTATION.md) — slide-by-slide presentation
+  script for the project demo.
 
-## Documentation
+## Team
 
-- [docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md) -
-  architecture, database design, API reference, security model.
-- [docs/PRESENTATION_OUTLINE.md](docs/PRESENTATION_OUTLINE.md) -
-  slide-by-slide presentation outline for the project demo.
+See the GitHub **Collaborators** section of this repository for group members.
